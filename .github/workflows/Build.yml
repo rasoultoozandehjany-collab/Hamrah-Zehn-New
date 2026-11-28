@@ -25,19 +25,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configure Android SDK
+      - name: Locate and configure Android SDK
+        shell: bash
         run: |
-          echo "$ANDROID_HOME/cmdline-tools/16.0/bin" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1)
 
-      - name: Accept Android licenses
-        run: |
-          yes | sdkmanager --licenses || true
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager was not found."
+            echo "Searching Android SDK..."
+            find "$ANDROID_HOME" -maxdepth 5 -type f -name sdkmanager || true
+            exit 1
+          fi
 
-      - name: Install Android SDK packages
-        run: |
-          sdkmanager --install \
+          echo "Found sdkmanager at: $SDKMANAGER"
+
+          yes | "$SDKMANAGER" --licenses || true
+
+          "$SDKMANAGER" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
@@ -48,21 +52,25 @@ jobs:
           gradle-version: '8.9'
 
       - name: Extract project ZIP
+        shell: bash
         run: |
           mkdir -p source
+
           ZIP_FILE=$(find . -maxdepth 2 -type f -name "*.zip" | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "Project ZIP file not found"
+            echo "ERROR: Project ZIP file not found."
             exit 1
           fi
+
+          echo "Using ZIP: $ZIP_FILE"
 
           unzip -q "$ZIP_FILE" -d source
 
           PROJECT_DIR=$(find source -type f -name settings.gradle -printf '%h\n' | head -n 1)
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "settings.gradle not found inside ZIP"
+            echo "ERROR: settings.gradle not found inside ZIP."
             exit 1
           fi
 
@@ -78,3 +86,4 @@ jobs:
         with:
           name: Hamrah-Zehn-APK
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
